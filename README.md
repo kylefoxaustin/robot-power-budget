@@ -2,7 +2,7 @@
 
 A single-page interactive tool for visualizing power consumption across two reference robot platforms: a Class III autonomous pallet mover and a 28-DOF bipedal humanoid. Compare draw across Charging, Transition, and High-Activity modes with a configurable Brain SoC budget and battery capacity.
 
-**The point:** the "brain" SoC is a rounding error compared to the rest of the robot. A 40W compute budget on a humanoid is ~2% of high-activity draw; on a pallet mover, less than 1%. Cutting your SoC in half saves nothing meaningful — the motors and actuators are where the energy actually goes.
+**The point:** the "brain" SoC is a rounding error compared to the rest of the robot. A 40W peak SoC on a humanoid is ~1.8% of high-activity draw; on a pallet mover, ~0.6%. Cutting your SoC in half saves nothing meaningful — the motors and actuators are where the energy actually goes.
 
 ## Live Demo
 
@@ -65,6 +65,10 @@ python3 -m http.server 8000
 - SVG wire-frame illustrations
 - CSS keyframe animations driven by `body[data-mode]` and `body[data-robot]` attribute selectors
 - Google Fonts (JetBrains Mono, Major Mono Display) loaded from CDN
+
+## Maintainer
+
+[Kyle Fox](https://github.com/kylefoxaustin) — issues and PRs welcome.
 
 ## License
 

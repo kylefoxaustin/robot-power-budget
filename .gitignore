@@ -13,3 +13,6 @@ desktop.ini
 # Misc
 *.log
 .env
+
+# Per-machine Claude Code state
+.claude/

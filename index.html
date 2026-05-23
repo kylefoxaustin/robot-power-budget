@@ -448,10 +448,13 @@
     </div>
 
     <div class="ctl">
-      <div class="label">BRAIN CONTROL POWER <span>// COMPUTE BUDGET</span></div>
+      <div class="label">BRAIN SoC <span>// PEAK TDP</span></div>
       <div class="value"><span id="socVal">40</span><sup>W</sup></div>
       <input type="range" id="socSlider" min="5" max="100" value="40" step="1"/>
       <div class="range-ends"><span>5W</span><span>100W</span></div>
+      <div id="socScaleMap" style="margin-top:8px; padding-top:6px; border-top: 1px dashed var(--line-dim); font-size:9px; color: var(--text-dim); letter-spacing:1.2px; text-align:center;">
+        MODE SCALING: <span data-scalemode="charge">CHARGE 10%</span> &middot; <span data-scalemode="transition">TRANSITION 70%</span> &middot; <span data-scalemode="active">ACTIVE 100%</span>
+      </div>
     </div>
 
     <div class="ctl">
@@ -833,6 +836,7 @@
       <div class="big-stat accent">
         <div class="k">Brain Control &middot; Compute</div>
         <div class="v"><span id="socShownW">—</span><sup>W</sup></div>
+        <div class="k" id="socScaling" style="font-size:9px; margin-top:6px; text-transform:none; letter-spacing:0.5px; color:var(--text-dim); font-weight:400;"></div>
       </div>
 
       <div class="big-stat">
@@ -934,13 +938,13 @@
     active: "HIGH ACTIVITY"
   };
   const MODE_DESC = {
-    charge: "Plugged in, sensors quiescent, motors deenergized",
-    transition: "Reduced speed, planning, gravity-comp on joints",
-    active: "Full-rate motion, lifting/walking under load"
+    charge: "SoC at 10% peak (deep idle) · Docked, low-power hold state",
+    transition: "SoC at 70% peak (partial load) · Reduced speed, planning, gravity-comp",
+    active: "SoC at 100% peak (full TDP) · Full-rate motion, lifting/walking under load"
   };
 
-  // SoC scaling per mode: charge ≈ 12% (deep idle), transition ≈ 50%, active = 100%
-  const SOC_MODE_FRACTION = { charge: 0.12, transition: 0.5, active: 1.0 };
+  // SoC scaling per mode: charge = 10% (deep idle), transition = 70% (partial load), active = 100% (full TDP)
+  const SOC_MODE_FRACTION = { charge: 0.10, transition: 0.70, active: 1.0 };
 
   // ============ STATE ============
   let state = {
@@ -959,6 +963,7 @@
     battVal: $("#battVal"),
     totalW: $("#totalW"),
     socShownW: $("#socShownW"),
+    socScaling: $("#socScaling"),
     runtime: $("#runtime"),
     runtimeUnit: $("#runtimeUnit"),
     sumW: $("#sumW"),
@@ -1062,6 +1067,16 @@
     // Stats
     els.totalW.textContent = total >= 100 ? Math.round(total).toLocaleString() : total.toFixed(1);
     els.socShownW.textContent = socW >= 10 ? Math.round(socW) : socW.toFixed(1);
+    const scalingPct = Math.round(SOC_MODE_FRACTION[state.mode] * 100);
+    const scalingDesc = state.mode === "charge" ? "deep idle" : state.mode === "transition" ? "partial load" : "full TDP";
+    els.socScaling.textContent = `${scalingPct}% of ${state.socMax}W peak — ${scalingDesc}`;
+
+    // Highlight current mode in the scaling reference under the SoC slider
+    document.querySelectorAll('#socScaleMap span[data-scalemode]').forEach(el => {
+      const isCurrent = el.dataset.scalemode === state.mode;
+      el.style.color = isCurrent ? 'var(--accent)' : 'var(--text-dim)';
+      el.style.fontWeight = isCurrent ? '700' : '400';
+    });
     els.sumW.textContent = (total >= 100 ? Math.round(total).toLocaleString() : total.toFixed(1)) + " W";
     els.sumPct.textContent = socPct.toFixed(socPct < 1 ? 2 : 1) + "%";
 
@@ -1088,7 +1103,9 @@
     const motorMultiple = socW > 0 ? (motorW / socW) : 0;
     let verdictHTML;
     if (state.mode === "charge") {
-      verdictHTML = `When parked & charging, Brain Control at <strong>${state.socMax}W</strong> still dominates because motors are off. <strong>This is the only mode where compute power matters.</strong> Once the robot wakes up, the ratio inverts.`;
+      const socFmt = socW >= 10 ? Math.round(socW) : socW.toFixed(1);
+      const chargePct = Math.round(SOC_MODE_FRACTION.charge * 100);
+      verdictHTML = `When parked & charging, Brain SoC scales to <strong>${socFmt}W</strong> (${chargePct}% of the ${state.socMax}W peak you set — deep idle). At this load it's <span class="pct">${socPct.toFixed(socPct < 1 ? 2 : 1)}%</span> of total — <strong>the highest share compute ever gets in any mode</strong>. Once the robot wakes up and motors engage, that ratio collapses.`;
     } else {
       verdictHTML = `Motors & actuators alone consume <strong>${Math.round(motorW).toLocaleString()}W</strong> &mdash; <span class="pct">${motorMultiple.toFixed(motorMultiple < 10 ? 1 : 0)}×</span> Brain Control's <strong>${Math.round(socW)}W</strong>. Brain Control is <span class="pct">${socPct.toFixed(socPct < 1 ? 2 : 1)}%</span> of total draw. Cutting Brain Control in half would save the robot ${(socW/2).toFixed(1)}W &mdash; about ${((socW/2)/total*100).toFixed(2)}% of its consumption.`;
     }
