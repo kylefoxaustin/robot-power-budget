@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ls \"/c/Users/kylef/.claude/projects/C--Users-kylef-OneDrive-Documents-GitHub-robot-power-budget/memory/\" 2>&1)",
+      "Bash(gh auth *)",
+      "Bash(git add *)"
+    ]
+  }
+}
