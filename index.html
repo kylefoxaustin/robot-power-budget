@@ -1,0 +1,1118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ROBOT POWER BUDGET // SOC IS A ROUNDING ERROR</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700;800&family=Major+Mono+Display&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #060a10;
+    --bg-2: #0b1219;
+    --grid: rgba(56, 196, 220, 0.06);
+    --grid-strong: rgba(56, 196, 220, 0.12);
+    --line: #38c4dc;
+    --line-dim: rgba(56, 196, 220, 0.35);
+    --accent: #ffb547;
+    --accent-2: #ff7a45;
+    --warn: #ff4d6d;
+    --text: #cfe8ee;
+    --text-dim: #6a8a93;
+    --soc: #ffb547;
+    --motor: #38c4dc;
+    --aux: #5d7d85;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 400;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  body::before {
+    content:"";
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px),
+      linear-gradient(var(--grid-strong) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-strong) 1px, transparent 1px);
+    background-size: 20px 20px, 20px 20px, 100px 100px, 100px 100px;
+    pointer-events: none;
+    z-index: 0;
+  }
+  body::after {
+    content:"";
+    position: fixed; inset:0;
+    background: radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.6) 100%);
+    pointer-events: none;
+    z-index: 1;
+  }
+  .wrap {
+    position: relative; z-index: 2;
+    max-width: 1480px;
+    margin: 0 auto;
+    padding: 32px 28px 64px;
+  }
+
+  /* ============ HEADER ============ */
+  header {
+    display:flex; justify-content:space-between; align-items:flex-end;
+    border-bottom: 1px solid var(--line-dim);
+    padding-bottom: 18px;
+    margin-bottom: 24px;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+  .brand { font-family:'Major Mono Display', monospace; font-size: 28px; line-height: 1; color: var(--line); letter-spacing: 2px; }
+  .brand .dot { color: var(--accent); }
+  .tagline { color: var(--text-dim); font-size: 12px; letter-spacing: 1px; margin-top: 8px; text-transform: uppercase; }
+  .meta { text-align:right; font-size: 11px; color: var(--text-dim); letter-spacing: 1px; }
+  .meta .id { color: var(--accent); }
+  .meta .ts { display:block; margin-top:4px;}
+
+  /* ============ CONTROLS ============ */
+  .controls {
+    display:grid;
+    grid-template-columns: minmax(280px, 1fr) minmax(280px, 1fr) minmax(280px, 1fr) minmax(280px, 1fr);
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+  .ctl {
+    border: 1px solid var(--line-dim);
+    background: linear-gradient(180deg, rgba(56,196,220,0.04), rgba(56,196,220,0));
+    padding: 14px 16px 16px;
+    position:relative;
+  }
+  .ctl::before {
+    content:""; position:absolute; top:-1px; left:-1px;
+    width: 14px; height: 14px;
+    border-top: 2px solid var(--line); border-left: 2px solid var(--line);
+  }
+  .ctl::after {
+    content:""; position:absolute; bottom:-1px; right:-1px;
+    width: 14px; height: 14px;
+    border-bottom: 2px solid var(--line); border-right: 2px solid var(--line);
+  }
+  .ctl .label {
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  .ctl .label span { color: var(--accent); }
+  .ctl .value {
+    font-size: 26px; font-weight: 700; color: var(--line);
+    font-variant-numeric: tabular-nums;
+    margin-bottom: 8px;
+    line-height: 1;
+  }
+  .ctl .value sup { font-size: 12px; color: var(--text-dim); font-weight: 400; margin-left: 4px; }
+
+  /* toggle group */
+  .toggle-group {
+    display:flex; gap: 0; border: 1px solid var(--line-dim);
+  }
+  .toggle-btn {
+    flex:1;
+    background: transparent;
+    border: none;
+    color: var(--text-dim);
+    padding: 12px 8px;
+    font-family: inherit;
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-transform: uppercase;
+    border-right: 1px solid var(--line-dim);
+    position: relative;
+  }
+  .toggle-btn:last-child { border-right: none; }
+  .toggle-btn:hover { color: var(--text); background: rgba(56,196,220,0.06); }
+  .toggle-btn.active {
+    color: var(--bg);
+    background: var(--line);
+    font-weight: 700;
+  }
+  .toggle-btn.active.mode-charge { background: #5da9b7; }
+  .toggle-btn.active.mode-transition { background: var(--accent); }
+  .toggle-btn.active.mode-active { background: var(--accent-2); color: #1a0a05; }
+
+  /* slider */
+  input[type="range"] {
+    -webkit-appearance: none;
+    width: 100%;
+    background: transparent;
+    margin: 4px 0 0;
+  }
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 4px;
+    background: linear-gradient(to right, var(--line) 0%, var(--line) var(--p,50%), rgba(56,196,220,0.2) var(--p,50%), rgba(56,196,220,0.2) 100%);
+    border: none;
+  }
+  input[type="range"]::-moz-range-track {
+    height: 4px;
+    background: rgba(56,196,220,0.2);
+    border: none;
+  }
+  input[type="range"]::-moz-range-progress {
+    height: 4px;
+    background: var(--line);
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    height: 16px; width: 16px;
+    background: var(--accent);
+    border: 2px solid var(--bg);
+    margin-top: -7px;
+    cursor: grab;
+    box-shadow: 0 0 0 1px var(--line);
+  }
+  input[type="range"]::-moz-range-thumb {
+    height: 14px; width: 14px;
+    background: var(--accent);
+    border: 2px solid var(--bg);
+    cursor: grab;
+    box-shadow: 0 0 0 1px var(--line);
+  }
+  .range-ends { display:flex; justify-content:space-between; font-size:9px; color: var(--text-dim); margin-top:6px; letter-spacing:1px; }
+
+  /* ============ MAIN GRID ============ */
+  .main {
+    display:grid;
+    grid-template-columns: 1.1fr 1fr;
+    gap: 24px;
+    margin-bottom: 28px;
+  }
+  @media (max-width: 1100px) { .main { grid-template-columns: 1fr; } .controls{ grid-template-columns: 1fr 1fr;} }
+  @media (max-width: 640px) { .controls { grid-template-columns: 1fr; } }
+
+  .panel {
+    border: 1px solid var(--line-dim);
+    background: var(--bg-2);
+    position:relative;
+    padding: 18px 18px 18px;
+  }
+  .panel::before {
+    content:""; position:absolute; top:-1px; left:-1px;
+    width: 20px; height: 20px;
+    border-top: 2px solid var(--line); border-left: 2px solid var(--line);
+  }
+  .panel::after {
+    content:""; position:absolute; bottom:-1px; right:-1px;
+    width: 20px; height: 20px;
+    border-bottom: 2px solid var(--line); border-right: 2px solid var(--line);
+  }
+  .panel-title {
+    display:flex; justify-content:space-between; align-items:center;
+    font-size: 11px; letter-spacing: 2px; color: var(--text-dim);
+    text-transform: uppercase;
+    border-bottom: 1px dashed var(--line-dim);
+    padding-bottom: 10px; margin-bottom: 14px;
+  }
+  .panel-title .id { color: var(--accent); }
+
+  /* ---- Robot viewport ---- */
+  .viewport {
+    aspect-ratio: 1 / 1;
+    width: 100%;
+    position: relative;
+    overflow: hidden;
+  }
+  .viewport svg { width: 100%; height: 100%; }
+  .viewport .compass {
+    position:absolute; bottom: 8px; right: 12px; font-size: 9px; color: var(--text-dim); letter-spacing:1px;
+  }
+  .viewport .scale {
+    position:absolute; top: 8px; left: 12px; font-size: 9px; color: var(--text-dim); letter-spacing:1px;
+  }
+  .stroke { stroke: var(--line); stroke-width: 1.4; fill: none; vector-effect: non-scaling-stroke; }
+  .stroke-thin { stroke: var(--line-dim); stroke-width: 1; fill: none; vector-effect: non-scaling-stroke; stroke-dasharray: 2 3; }
+  .joint { fill: var(--bg); stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+  .motor-fill { fill: var(--motor); opacity: 0; transition: opacity 0.5s; }
+  .label-text { font-family:'JetBrains Mono', monospace; font-size: 8px; fill: var(--text-dim); letter-spacing: 0.5px; }
+  .label-text.hot { fill: var(--accent); }
+  .label-text.crit { fill: var(--warn); }
+  .lead-line { stroke: var(--text-dim); stroke-width: 0.5; stroke-dasharray: 1 2; fill: none; vector-effect: non-scaling-stroke; }
+  .soc-box {
+    stroke: var(--accent); stroke-width: 1.5; fill: rgba(255,181,71,0.08);
+    vector-effect: non-scaling-stroke;
+  }
+
+  /* ---- Stats / Summary ---- */
+  .summary { display:flex; flex-direction:column; gap: 14px; }
+  .big-stat {
+    border-left: 3px solid var(--line);
+    padding: 8px 14px;
+  }
+  .big-stat.accent { border-left-color: var(--accent); }
+  .big-stat.warn { border-left-color: var(--warn); }
+  .big-stat .k { font-size: 10px; color: var(--text-dim); letter-spacing: 2px; text-transform:uppercase; }
+  .big-stat .v {
+    font-size: 40px; font-weight: 800; color: var(--line);
+    font-variant-numeric: tabular-nums;
+    line-height: 1; margin-top: 4px;
+  }
+  .big-stat .v sup { font-size: 13px; color: var(--text-dim); font-weight: 400; margin-left: 6px; }
+  .big-stat.accent .v { color: var(--accent); }
+  .big-stat.warn .v { color: var(--warn); }
+
+  .verdict {
+    margin-top: 4px;
+    border: 1px solid var(--accent);
+    background: linear-gradient(180deg, rgba(255,181,71,0.10), rgba(255,181,71,0.02));
+    padding: 14px 16px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--text);
+  }
+  .verdict strong { color: var(--accent); font-weight: 700; }
+  .verdict .pct { font-size: 22px; color: var(--accent); font-weight: 800; font-variant-numeric: tabular-nums; }
+
+  /* ---- Component bar table ---- */
+  .breakdown {
+    border: 1px solid var(--line-dim);
+    background: var(--bg-2);
+    padding: 18px;
+    position:relative;
+  }
+  .breakdown::before { content:""; position:absolute; top:-1px; left:-1px; width: 20px; height: 20px; border-top: 2px solid var(--line); border-left: 2px solid var(--line); }
+  .breakdown::after { content:""; position:absolute; bottom:-1px; right:-1px; width: 20px; height: 20px; border-bottom: 2px solid var(--line); border-right: 2px solid var(--line); }
+  .breakdown-header {
+    display:flex; justify-content:space-between; align-items:baseline;
+    border-bottom: 1px dashed var(--line-dim);
+    padding-bottom: 10px; margin-bottom: 14px;
+  }
+  .breakdown-header h2 { font-size:11px; letter-spacing:2px; color: var(--text-dim); text-transform: uppercase; font-weight: 500; }
+  .breakdown-header h2 .id { color: var(--accent); }
+  .breakdown-header .total { font-size: 11px; color: var(--text-dim); letter-spacing: 1px; }
+  .breakdown-header .total b { color: var(--line); font-weight: 700; }
+
+  table.bd { width: 100%; border-collapse: collapse; }
+  table.bd th {
+    text-align: left;
+    font-size: 9px; color: var(--text-dim); letter-spacing: 1.5px;
+    padding: 6px 8px; border-bottom: 1px solid var(--line-dim);
+    text-transform: uppercase; font-weight: 500;
+  }
+  table.bd th.num { text-align: right; }
+  table.bd td {
+    padding: 6px 8px;
+    font-size: 12px;
+    border-bottom: 1px dotted rgba(56,196,220,0.10);
+    vertical-align: middle;
+  }
+  table.bd td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  table.bd tr.soc-row td { color: var(--accent); font-weight: 500; }
+  table.bd tr.soc-row td:first-child::before { content:"◆ "; }
+  table.bd tr.motor td:first-child::before { content:"▣ "; color: var(--motor); }
+  table.bd tr.aux td:first-child::before { content:"▢ "; color: var(--aux); }
+  .bar-cell { width: 40%; padding-right: 10px !important; }
+  .bar-track { width: 100%; height: 14px; background: rgba(56,196,220,0.06); position: relative; }
+  .bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--motor) 0%, #5fdde9 100%);
+    transition: width 0.6s cubic-bezier(.22,1,.36,1);
+  }
+  .bar-fill.aux { background: linear-gradient(90deg, #4a6970 0%, #6e9097 100%); }
+  .bar-fill.soc { background: linear-gradient(90deg, var(--accent) 0%, #ffd47e 100%); }
+
+  /* ---- Footer ---- */
+  footer {
+    margin-top: 28px;
+    text-align: center;
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 2px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line-dim);
+  }
+  footer .tta { color: var(--accent); }
+
+  /* ============ ROBOT ANIMATIONS ============ */
+  /* Pallet mover */
+  @keyframes wheel-spin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+  @keyframes mast-lift { 0% { transform: translateY(0); } 50% { transform: translateY(-26px); } 100% { transform: translateY(0); } }
+  @keyframes mast-tilt { 0% { transform: translateY(0); } 50% { transform: translateY(-6px); } 100% { transform: translateY(0); } }
+  @keyframes chassis-bob { 0% { transform: translateY(0); } 50% { transform: translateY(-1px); } 100% { transform: translateY(0); } }
+  @keyframes lidar-scan {
+    0% { transform: rotate(0deg);}
+    100% { transform: rotate(360deg);}
+  }
+  @keyframes pulse-charge {
+    0%, 100% { opacity: 0.3; }
+    50% { opacity: 1; }
+  }
+
+  /* humanoid */
+  @keyframes arm-swing-L { 0% { transform: rotate(-15deg);} 50% { transform: rotate(15deg);} 100% { transform: rotate(-15deg);} }
+  @keyframes arm-swing-R { 0% { transform: rotate(15deg);} 50% { transform: rotate(-15deg);} 100% { transform: rotate(15deg);} }
+  @keyframes leg-step-L { 0% { transform: rotate(8deg);} 50% { transform: rotate(-8deg);} 100% { transform: rotate(8deg);} }
+  @keyframes leg-step-R { 0% { transform: rotate(-8deg);} 50% { transform: rotate(8deg);} 100% { transform: rotate(-8deg);} }
+  @keyframes torso-bob { 0% { transform: translateY(0);} 50% { transform: translateY(-2px);} 100% { transform: translateY(0);} }
+  @keyframes arm-idle { 0% { transform: rotate(-3deg);} 50% { transform: rotate(3deg);} 100% { transform: rotate(-3deg);} }
+  @keyframes head-scan { 0% { transform: rotate(-8deg);} 50% { transform: rotate(8deg);} 100% { transform: rotate(-8deg);} }
+
+  /* Apply by mode */
+  .wheel { transform-origin: center; transform-box: fill-box; }
+  .lidar-scanner { transform-origin: center; transform-box: fill-box; }
+  .mast-group { transform-origin: center bottom; transform-box: fill-box; }
+  .chassis-group { transform-origin: center; transform-box: fill-box; }
+  .arm-L, .arm-R, .leg-L, .leg-R { transform-origin: 0 0; }
+  .torso-group { transform-origin: center; transform-box: fill-box; }
+  .head-group { transform-origin: center bottom; transform-box: fill-box; }
+  .charge-port { fill: var(--accent); opacity: 0.3; }
+
+  /* CHARGING mode */
+  body[data-mode="charge"] .charge-port { animation: pulse-charge 1.5s ease-in-out infinite; }
+  body[data-mode="charge"] .lidar-scanner { animation: lidar-scan 8s linear infinite; opacity: 0.6;}
+
+  /* TRANSITION mode */
+  body[data-mode="transition"] .lidar-scanner { animation: lidar-scan 3s linear infinite; }
+  body[data-mode="transition"] .mast-group { animation: mast-tilt 4s ease-in-out infinite; }
+  body[data-mode="transition"] .wheel { animation: wheel-spin 4s linear infinite; }
+  body[data-mode="transition"] .arm-L { animation: arm-idle 3s ease-in-out infinite; }
+  body[data-mode="transition"] .arm-R { animation: arm-idle 3s ease-in-out infinite reverse; }
+  body[data-mode="transition"] .head-group { animation: head-scan 4s ease-in-out infinite; }
+  body[data-mode="transition"] .torso-group { animation: torso-bob 4s ease-in-out infinite; }
+
+  /* ACTIVE mode */
+  body[data-mode="active"] .lidar-scanner { animation: lidar-scan 1.2s linear infinite; }
+  body[data-mode="active"] .mast-group { animation: mast-lift 2.4s ease-in-out infinite; }
+  body[data-mode="active"] .wheel { animation: wheel-spin 0.8s linear infinite; }
+  body[data-mode="active"] .chassis-group { animation: chassis-bob 0.4s ease-in-out infinite; }
+  body[data-mode="active"] .arm-L { animation: arm-swing-L 1.2s ease-in-out infinite; }
+  body[data-mode="active"] .arm-R { animation: arm-swing-R 1.2s ease-in-out infinite; }
+  body[data-mode="active"] .leg-L { animation: leg-step-L 1.2s ease-in-out infinite; }
+  body[data-mode="active"] .leg-R { animation: leg-step-R 1.2s ease-in-out infinite; }
+  body[data-mode="active"] .torso-group { animation: torso-bob 1.2s ease-in-out infinite; }
+  body[data-mode="active"] .head-group { animation: head-scan 2.4s ease-in-out infinite; }
+
+  /* Heat highlight on motor circles when active */
+  body[data-mode="active"] .joint.motor { fill: rgba(255,122,69,0.4); stroke: var(--accent-2);}
+  body[data-mode="transition"] .joint.motor { fill: rgba(255,181,71,0.2); }
+
+  /* Hide alt robot */
+  .robot-svg { display: none; }
+  body[data-robot="pallet"] #robot-pallet { display: block; }
+  body[data-robot="humanoid"] #robot-humanoid { display: block; }
+
+  /* mode chip in viewport */
+  .mode-chip {
+    position:absolute; top: 12px; right: 12px;
+    font-size: 10px; padding: 4px 10px;
+    border: 1px solid var(--line-dim);
+    color: var(--text-dim);
+    letter-spacing: 2px;
+    background: rgba(11,18,25,0.8);
+  }
+  body[data-mode="charge"] .mode-chip { color: #5da9b7; border-color: #5da9b7;}
+  body[data-mode="transition"] .mode-chip { color: var(--accent); border-color: var(--accent);}
+  body[data-mode="active"] .mode-chip { color: var(--accent-2); border-color: var(--accent-2);}
+</style>
+</head>
+<body data-robot="pallet" data-mode="active">
+
+<div class="wrap">
+
+  <!-- HEADER -->
+  <header>
+    <div>
+      <div class="brand">robot.power<span class="dot">/</span>budget</div>
+      <div class="tagline">Empirical Power Allocation Across Robotic Subsystems &middot; A Brain Control Reality Check</div>
+    </div>
+    <div class="meta">
+      <span class="id">SCH-RPB-001 // REV.A</span>
+      <span class="ts" id="ts"></span>
+    </div>
+  </header>
+
+  <!-- CONTROLS -->
+  <section class="controls">
+
+    <div class="ctl">
+      <div class="label">PLATFORM <span>// SELECT</span></div>
+      <div class="toggle-group" role="radiogroup" aria-label="Robot platform">
+        <button class="toggle-btn active" data-robot="pallet">Pallet Mover</button>
+        <button class="toggle-btn" data-robot="humanoid">Humanoid</button>
+      </div>
+      <div class="range-ends" style="margin-top:14px;">
+        <span id="platformDesc">AGV / Class III autonomous forklift</span>
+      </div>
+    </div>
+
+    <div class="ctl">
+      <div class="label">BRAIN CONTROL POWER <span>// COMPUTE BUDGET</span></div>
+      <div class="value"><span id="socVal">40</span><sup>W</sup></div>
+      <input type="range" id="socSlider" min="5" max="100" value="40" step="1"/>
+      <div class="range-ends"><span>5W</span><span>100W</span></div>
+    </div>
+
+    <div class="ctl">
+      <div class="label">BATTERY CAPACITY <span>// PACK ENERGY</span></div>
+      <div class="value"><span id="battVal">25.0</span><sup>kWh</sup></div>
+      <input type="range" id="battSlider" min="0.5" max="50" value="25" step="0.1"/>
+      <div class="range-ends"><span>0.5kWh</span><span>50kWh</span></div>
+    </div>
+
+    <div class="ctl">
+      <div class="label">OPERATING MODE <span>// DUTY CYCLE</span></div>
+      <div class="toggle-group" role="radiogroup" aria-label="Operating mode">
+        <button class="toggle-btn mode-charge" data-mode="charge">Charging</button>
+        <button class="toggle-btn mode-transition" data-mode="transition">Transition</button>
+        <button class="toggle-btn active mode-active" data-mode="active">High Activity</button>
+      </div>
+      <div class="range-ends" style="margin-top:14px;">
+        <span id="modeDesc">Full-rate motion, lifting/walking under load</span>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- MAIN: Robot viz + Summary -->
+  <section class="main">
+
+    <!-- ROBOT VIEWPORT -->
+    <div class="panel">
+      <div class="panel-title">
+        <span>FIG. 1 &mdash; SUBSYSTEM LAYOUT <span class="id" id="figId">// AGV-3T-Ax</span></span>
+        <span id="dofReadout">DOF: 4 &middot; Mass: 1100kg</span>
+      </div>
+      <div class="viewport">
+        <div class="scale">SCALE 1:24</div>
+        <div class="compass">VIEW &mdash; FRONT 3/4</div>
+        <div class="mode-chip" id="modeChip">MODE: HIGH ACTIVITY</div>
+
+        <!-- PALLET MOVER SVG -->
+        <svg class="robot-svg" id="robot-pallet" viewBox="0 0 600 600" xmlns="http://www.w3.org/2000/svg">
+          <!-- subtle floor grid -->
+          <g opacity="0.35">
+            <line class="stroke-thin" x1="40" y1="540" x2="560" y2="540"/>
+            <line class="stroke-thin" x1="80" y1="560" x2="520" y2="560"/>
+          </g>
+
+          <g class="chassis-group">
+
+            <!-- chassis main body (isometric-ish) -->
+            <g>
+              <!-- top face -->
+              <polygon class="stroke" points="120,380 380,380 420,360 160,360"/>
+              <!-- front face -->
+              <polygon class="stroke" points="120,380 380,380 380,470 120,470"/>
+              <!-- side face -->
+              <polygon class="stroke" points="380,380 420,360 420,450 380,470"/>
+              <!-- detail lines on chassis -->
+              <line class="stroke-thin" x1="160" y1="400" x2="360" y2="400"/>
+              <line class="stroke-thin" x1="160" y1="450" x2="360" y2="450"/>
+              <rect class="stroke-thin" x="200" y="410" width="50" height="30"/>
+              <rect class="stroke-thin" x="270" y="410" width="50" height="30"/>
+              <text class="label-text" x="200" y="466">BMS &middot; PDU</text>
+            </g>
+
+            <!-- battery compartment indicator -->
+            <g>
+              <rect class="stroke-thin" x="135" y="395" width="40" height="60"/>
+              <text class="label-text" x="138" y="488">BATTERY PACK</text>
+              <line class="lead-line" x1="155" y1="470" x2="155" y2="485"/>
+            </g>
+
+            <!-- mast (animated lift on active) -->
+            <g class="mast-group">
+              <line class="stroke" x1="395" y1="380" x2="395" y2="120"/>
+              <line class="stroke" x1="425" y1="360" x2="425" y2="100"/>
+              <line class="stroke" x1="395" y1="120" x2="425" y2="100"/>
+              <line class="stroke-thin" x1="395" y1="180" x2="425" y2="160"/>
+              <line class="stroke-thin" x1="395" y1="240" x2="425" y2="220"/>
+              <line class="stroke-thin" x1="395" y1="300" x2="425" y2="280"/>
+
+              <!-- carriage -->
+              <rect class="stroke" x="395" y="260" width="40" height="40"/>
+              <!-- forks -->
+              <line class="stroke" x1="435" y1="270" x2="530" y2="270"/>
+              <line class="stroke" x1="435" y1="290" x2="530" y2="290"/>
+              <line class="stroke-thin" x1="530" y1="270" x2="535" y2="265"/>
+              <line class="stroke-thin" x1="530" y1="290" x2="535" y2="285"/>
+
+              <!-- hydraulic motor on mast -->
+              <circle class="joint motor" cx="410" cy="350" r="9"/>
+              <text class="label-text hot" x="370" y="350" text-anchor="end">HYD &middot; PUMP</text>
+              <line class="lead-line" x1="375" y1="350" x2="401" y2="350"/>
+
+              <!-- lift motor at top -->
+              <circle class="joint motor" cx="410" cy="135" r="7"/>
+              <text class="label-text" x="445" y="135">LIFT ACTUATOR</text>
+              <line class="lead-line" x1="418" y1="135" x2="442" y2="135"/>
+            </g>
+
+            <!-- wheels -->
+            <g>
+              <g transform="translate(170 510)">
+                <circle class="stroke wheel" cx="0" cy="0" r="32"/>
+                <line class="stroke-thin wheel" x1="-32" y1="0" x2="32" y2="0"/>
+                <line class="stroke-thin wheel" x1="0" y1="-32" x2="0" y2="32"/>
+                <line class="stroke-thin wheel" x1="-22" y1="-22" x2="22" y2="22"/>
+                <line class="stroke-thin wheel" x1="-22" y1="22" x2="22" y2="-22"/>
+              </g>
+              <g transform="translate(330 510)">
+                <circle class="stroke wheel" cx="0" cy="0" r="32"/>
+                <line class="stroke-thin wheel" x1="-32" y1="0" x2="32" y2="0"/>
+                <line class="stroke-thin wheel" x1="0" y1="-32" x2="0" y2="32"/>
+                <line class="stroke-thin wheel" x1="-22" y1="-22" x2="22" y2="22"/>
+                <line class="stroke-thin wheel" x1="-22" y1="22" x2="22" y2="-22"/>
+              </g>
+              <!-- drive motors -->
+              <circle class="joint motor" cx="170" cy="510" r="10"/>
+              <circle class="joint motor" cx="330" cy="510" r="10"/>
+              <text class="label-text hot" x="170" y="565" text-anchor="middle">DRIVE&middot;L</text>
+              <text class="label-text hot" x="330" y="565" text-anchor="middle">DRIVE&middot;R</text>
+            </g>
+
+            <!-- steering servo -->
+            <circle class="joint motor" cx="250" cy="500" r="6"/>
+            <text class="label-text" x="250" y="488" text-anchor="middle">STEER</text>
+
+            <!-- LiDAR (mast top) -->
+            <g>
+              <circle class="stroke" cx="250" cy="280" r="14"/>
+              <g class="lidar-scanner">
+                <circle cx="250" cy="280" r="14" fill="none" stroke="var(--accent)" stroke-width="1" stroke-dasharray="3 22" />
+                <line x1="250" y1="280" x2="250" y2="266" stroke="var(--accent)" stroke-width="1.5"/>
+              </g>
+              <text class="label-text" x="250" y="260" text-anchor="middle">LiDAR</text>
+              <line class="lead-line" x1="250" y1="294" x2="250" y2="360"/>
+            </g>
+
+            <!-- HMI display -->
+            <g>
+              <rect class="stroke" x="100" y="320" width="40" height="28"/>
+              <line class="stroke-thin" x1="105" y1="328" x2="135" y2="328"/>
+              <line class="stroke-thin" x1="105" y1="334" x2="135" y2="334"/>
+              <line class="stroke-thin" x1="105" y1="340" x2="135" y2="340"/>
+              <text class="label-text" x="100" y="314">HMI</text>
+            </g>
+
+            <!-- Front cameras -->
+            <g>
+              <rect class="stroke" x="155" y="372" width="14" height="10"/>
+              <rect class="stroke" x="330" y="372" width="14" height="10"/>
+              <text class="label-text" x="162" y="368" text-anchor="middle">CAM</text>
+              <text class="label-text" x="337" y="368" text-anchor="middle">CAM</text>
+            </g>
+
+            <!-- antenna -->
+            <g>
+              <line class="stroke" x1="170" y1="360" x2="160" y2="295"/>
+              <circle class="stroke" cx="160" cy="290" r="4"/>
+              <text class="label-text" x="118" y="290">5G/WiFi</text>
+            </g>
+
+            <!-- Brain Control compute -->
+            <g>
+              <rect class="soc-box" x="258" y="425" width="60" height="22"/>
+              <text class="label-text hot" x="288" y="440" text-anchor="middle" style="font-weight:700;">BRAIN SoC</text>
+              <text class="label-text" x="288" y="460" text-anchor="middle">BRAIN CONTROL</text>
+            </g>
+
+            <!-- Charge port (animated in charge mode) -->
+            <g>
+              <rect class="stroke" x="380" y="430" width="20" height="14"/>
+              <rect class="charge-port" x="383" y="433" width="14" height="8"/>
+              <text class="label-text" x="406" y="445">CHG</text>
+            </g>
+
+            <!-- Cooling fan -->
+            <g>
+              <circle class="stroke" cx="350" cy="395" r="8"/>
+              <line class="stroke-thin" x1="350" y1="387" x2="350" y2="403"/>
+              <line class="stroke-thin" x1="342" y1="395" x2="358" y2="395"/>
+              <text class="label-text" x="367" y="397">FAN</text>
+            </g>
+
+          </g>
+        </svg>
+
+        <!-- HUMANOID SVG -->
+        <svg class="robot-svg" id="robot-humanoid" viewBox="0 0 600 600" xmlns="http://www.w3.org/2000/svg">
+          <!-- floor -->
+          <g opacity="0.35">
+            <line class="stroke-thin" x1="180" y1="555" x2="420" y2="555"/>
+            <line class="stroke-thin" x1="220" y1="572" x2="380" y2="572"/>
+          </g>
+
+          <g class="torso-group">
+
+            <!-- HEAD -->
+            <g class="head-group">
+              <rect class="stroke" x="265" y="60" width="70" height="80" rx="12"/>
+              <!-- visor / camera -->
+              <rect class="stroke" x="275" y="80" width="50" height="18"/>
+              <circle class="joint" cx="289" cy="89" r="3"/>
+              <circle class="joint" cx="311" cy="89" r="3"/>
+              <!-- mic array -->
+              <circle class="stroke-thin" cx="285" cy="120" r="2"/>
+              <circle class="stroke-thin" cx="300" cy="120" r="2"/>
+              <circle class="stroke-thin" cx="315" cy="120" r="2"/>
+              <!-- neck motor -->
+              <circle class="joint motor" cx="300" cy="148" r="6"/>
+              <text class="label-text" x="345" y="92">STEREO CAM</text>
+              <line class="lead-line" x1="325" y1="89" x2="343" y2="91"/>
+              <text class="label-text" x="345" y="148">NECK SERVO</text>
+              <line class="lead-line" x1="306" y1="148" x2="343" y2="148"/>
+            </g>
+
+            <!-- TORSO -->
+            <g>
+              <polygon class="stroke" points="250,160 350,160 360,310 240,310"/>
+              <line class="stroke-thin" x1="260" y1="180" x2="340" y2="180"/>
+              <line class="stroke-thin" x1="258" y1="250" x2="342" y2="250"/>
+              <!-- chest plate -->
+              <rect class="stroke-thin" x="278" y="195" width="44" height="40"/>
+              <!-- Brain Control compute -->
+              <rect class="soc-box" x="272" y="200" width="56" height="20"/>
+              <text class="label-text hot" x="300" y="213" text-anchor="middle" style="font-weight:700;">BRAIN SoC</text>
+              <text class="label-text" x="375" y="210">BRAIN CONTROL</text>
+              <line class="lead-line" x1="318" y1="210" x2="373" y2="210"/>
+
+              <!-- IMU -->
+              <rect class="stroke" x="290" y="265" width="20" height="14"/>
+              <text class="label-text" x="313" y="275">IMU</text>
+
+              <!-- battery indicator -->
+              <rect class="stroke-thin" x="260" y="280" width="80" height="22"/>
+              <text class="label-text" x="300" y="294" text-anchor="middle">2.3 kWh PACK</text>
+
+              <!-- Waist motors -->
+              <circle class="joint motor" cx="270" cy="305" r="6"/>
+              <circle class="joint motor" cx="330" cy="305" r="6"/>
+              <text class="label-text hot" x="220" y="305">WAIST&times;3</text>
+              <line class="lead-line" x1="225" y1="305" x2="263" y2="305"/>
+            </g>
+
+            <!-- LEFT ARM -->
+            <g transform="translate(248 165)">
+              <g class="arm-L">
+                <!-- shoulder joint cluster (3 DOF) -->
+                <circle class="joint motor" cx="0" cy="0" r="9"/>
+                <circle class="stroke-thin" cx="0" cy="0" r="14"/>
+                <!-- upper arm -->
+                <line class="stroke" x1="0" y1="9" x2="-10" y2="100"/>
+                <line class="stroke" x1="-6" y1="9" x2="-16" y2="100"/>
+                <!-- elbow -->
+                <circle class="joint motor" cx="-13" cy="106" r="6"/>
+                <!-- forearm -->
+                <line class="stroke" x1="-13" y1="112" x2="-22" y2="195"/>
+                <line class="stroke" x1="-7" y1="112" x2="-16" y2="195"/>
+                <!-- wrist -->
+                <circle class="joint motor" cx="-19" cy="200" r="5"/>
+                <!-- hand -->
+                <rect class="stroke" x="-32" y="207" width="22" height="30"/>
+                <!-- fingers -->
+                <line class="stroke-thin" x1="-30" y1="237" x2="-30" y2="248"/>
+                <line class="stroke-thin" x1="-25" y1="237" x2="-25" y2="250"/>
+                <line class="stroke-thin" x1="-20" y1="237" x2="-20" y2="250"/>
+                <line class="stroke-thin" x1="-15" y1="237" x2="-15" y2="248"/>
+                <!-- thumb -->
+                <line class="stroke-thin" x1="-32" y1="220" x2="-40" y2="225"/>
+              </g>
+              <!-- labels stay outside rotation so they remain static -->
+              <text class="label-text hot" x="20" y="4" text-anchor="start">SHOULDER&times;3</text>
+              <line class="lead-line" x1="9" y1="0" x2="18" y2="0"/>
+              <text class="label-text" x="-50" y="106" text-anchor="end">ELBOW</text>
+              <line class="lead-line" x1="-48" y1="106" x2="-19" y2="106"/>
+              <text class="label-text" x="-55" y="200" text-anchor="end">WRIST</text>
+              <line class="lead-line" x1="-52" y1="200" x2="-24" y2="200"/>
+              <text class="label-text" x="-55" y="245" text-anchor="end">HAND&times;5</text>
+              <line class="lead-line" x1="-52" y1="242" x2="-32" y2="232"/>
+            </g>
+
+            <!-- RIGHT ARM -->
+            <g transform="translate(352 165)">
+              <g class="arm-R">
+                <circle class="joint motor" cx="0" cy="0" r="9"/>
+                <circle class="stroke-thin" cx="0" cy="0" r="14"/>
+                <line class="stroke" x1="0" y1="9" x2="10" y2="100"/>
+                <line class="stroke" x1="6" y1="9" x2="16" y2="100"/>
+                <circle class="joint motor" cx="13" cy="106" r="6"/>
+                <line class="stroke" x1="13" y1="112" x2="22" y2="195"/>
+                <line class="stroke" x1="7" y1="112" x2="16" y2="195"/>
+                <circle class="joint motor" cx="19" cy="200" r="5"/>
+                <rect class="stroke" x="10" y="207" width="22" height="30"/>
+                <line class="stroke-thin" x1="15" y1="237" x2="15" y2="248"/>
+                <line class="stroke-thin" x1="20" y1="237" x2="20" y2="250"/>
+                <line class="stroke-thin" x1="25" y1="237" x2="25" y2="250"/>
+                <line class="stroke-thin" x1="30" y1="237" x2="30" y2="248"/>
+                <line class="stroke-thin" x1="32" y1="220" x2="40" y2="225"/>
+              </g>
+            </g>
+
+          </g>
+
+          <!-- LEFT LEG -->
+          <g transform="translate(275 310)">
+            <g class="leg-L">
+              <!-- hip cluster -->
+              <circle class="joint motor" cx="0" cy="0" r="10"/>
+              <circle class="stroke-thin" cx="0" cy="0" r="16"/>
+              <!-- thigh -->
+              <line class="stroke" x1="-6" y1="10" x2="-10" y2="115"/>
+              <line class="stroke" x1="6" y1="10" x2="2" y2="115"/>
+              <!-- knee -->
+              <circle class="joint motor" cx="-4" cy="120" r="8"/>
+              <!-- shin -->
+              <line class="stroke" x1="-10" y1="128" x2="-14" y2="220"/>
+              <line class="stroke" x1="2" y1="128" x2="-2" y2="220"/>
+              <!-- ankle -->
+              <circle class="joint motor" cx="-8" cy="226" r="6"/>
+              <!-- foot -->
+              <polygon class="stroke" points="-20,235 6,235 14,245 -25,245"/>
+            </g>
+            <!-- static labels -->
+            <text class="label-text crit" x="-90" y="0" text-anchor="start">HIP&times;3</text>
+            <line class="lead-line" x1="-65" y1="0" x2="-10" y2="0"/>
+            <text class="label-text crit" x="-90" y="120" text-anchor="start">KNEE</text>
+            <line class="lead-line" x1="-65" y1="120" x2="-12" y2="120"/>
+            <text class="label-text" x="-90" y="226" text-anchor="start">ANKLE&times;2</text>
+            <line class="lead-line" x1="-65" y1="226" x2="-14" y2="226"/>
+          </g>
+
+          <!-- RIGHT LEG -->
+          <g transform="translate(325 310)">
+            <g class="leg-R">
+              <circle class="joint motor" cx="0" cy="0" r="10"/>
+              <circle class="stroke-thin" cx="0" cy="0" r="16"/>
+              <line class="stroke" x1="-6" y1="10" x2="-2" y2="115"/>
+              <line class="stroke" x1="6" y1="10" x2="10" y2="115"/>
+              <circle class="joint motor" cx="4" cy="120" r="8"/>
+              <line class="stroke" x1="-2" y1="128" x2="2" y2="220"/>
+              <line class="stroke" x1="10" y1="128" x2="14" y2="220"/>
+              <circle class="joint motor" cx="8" cy="226" r="6"/>
+              <polygon class="stroke" points="-14,235 20,235 25,245 -6,245"/>
+            </g>
+          </g>
+
+          <!-- LiDAR-ish chest sensor -->
+          <g>
+            <circle class="stroke" cx="220" cy="200" r="9"/>
+            <g class="lidar-scanner" style="transform-origin: 220px 200px;">
+              <circle cx="220" cy="200" r="9" fill="none" stroke="var(--accent)" stroke-width="1" stroke-dasharray="2 14"/>
+            </g>
+            <text class="label-text" x="170" y="180">LiDAR</text>
+            <line class="lead-line" x1="180" y1="184" x2="213" y2="197"/>
+          </g>
+
+          <!-- charge port on back/torso -->
+          <g>
+            <rect class="stroke" x="375" y="240" width="18" height="12"/>
+            <rect class="charge-port" x="378" y="243" width="12" height="6"/>
+            <text class="label-text" x="397" y="250">CHG</text>
+          </g>
+
+        </svg>
+
+      </div>
+    </div>
+
+    <!-- SUMMARY -->
+    <div class="panel summary">
+      <div class="panel-title">
+        <span>FIG. 2 &mdash; POWER ENVELOPE</span>
+        <span class="id" id="summaryMode">// HIGH ACTIVITY</span>
+      </div>
+
+      <div class="big-stat">
+        <div class="k">Total System Draw</div>
+        <div class="v"><span id="totalW">—</span><sup>W</sup></div>
+      </div>
+
+      <div class="big-stat accent">
+        <div class="k">Brain Control &middot; Compute</div>
+        <div class="v"><span id="socShownW">—</span><sup>W</sup></div>
+      </div>
+
+      <div class="big-stat">
+        <div class="k">Est. Battery Runtime <span style="color:var(--text-dim); text-transform:none; letter-spacing:0;">(continuous, this mode)</span></div>
+        <div class="v"><span id="runtime">—</span><sup id="runtimeUnit">h</sup></div>
+      </div>
+
+      <div class="verdict" id="verdict">
+        <!-- filled by JS -->
+      </div>
+    </div>
+  </section>
+
+  <!-- COMPONENT BREAKDOWN -->
+  <section class="breakdown">
+    <div class="breakdown-header">
+      <h2>FIG. 3 &mdash; COMPONENT POWER LEDGER <span class="id" id="bdMode">// HIGH ACTIVITY</span></h2>
+      <div class="total">Σ &nbsp; <b id="sumW">— W</b> &nbsp;&middot;&nbsp; Brain Control = <b id="sumPct">—%</b> of total</div>
+    </div>
+    <table class="bd">
+      <thead>
+        <tr>
+          <th>Subsystem</th>
+          <th>Class</th>
+          <th class="bar-cell">Draw</th>
+          <th class="num">Watts</th>
+          <th class="num">% Total</th>
+        </tr>
+      </thead>
+      <tbody id="bdBody"></tbody>
+    </table>
+  </section>
+
+  <footer>
+    DRAWN BY KYLE &middot; REFERENCE NUMBERS FROM CLASS III AGV / 28-DOF HUMANOID PUBLIC SPECS &middot;
+    <span class="tta">TTA</span>
+  </footer>
+
+</div>
+
+<script>
+  // ============ POWER DATA ============
+  // Watts per subsystem per mode. SoC handled separately (controlled by slider).
+  const ROBOTS = {
+    pallet: {
+      label: "AGV-3T-Ax",
+      desc: "AGV / Class III autonomous forklift",
+      dof: "DOF: 4 (drive×2, steer, lift) · Mass: 1100kg",
+      defaultBatt: 25.0,
+      components: [
+        // [name, class, charge, transition, active]
+        { n: "Hydraulic Lift Pump",        c: "motor", v: [0,    200,  3500] },
+        { n: "Drive Motors (AC traction ×2)", c: "motor", v: [0,    400,  2500] },
+        { n: "DC-DC Converter Losses",     c: "aux",   v: [15,   80,   250]  },
+        { n: "Motor Control Electronics",  c: "aux",   v: [3,    8,    12]   },
+        { n: "Steering Servo",             c: "motor", v: [0,    50,   150]  },
+        { n: "Active Cooling Fans",        c: "aux",   v: [5,    30,   80]   },
+        { n: "HMI Touch Display",          c: "aux",   v: [5,    25,   25]   },
+        { n: "LiDAR (32-beam, scanning)",  c: "aux",   v: [8,    18,   22]   },
+        { n: "Stereo Cameras (×4)",        c: "aux",   v: [0,    12,   16]   },
+        { n: "Networking (5G/WiFi-6)",     c: "aux",   v: [3,    8,    12]   },
+        { n: "Battery Mgmt System (BMS)",  c: "aux",   v: [8,    10,   12]   },
+        { n: "Status Lights & Beacons",    c: "aux",   v: [1,    3,    8]    },
+        { n: "Safety / E-Stop Logic",      c: "aux",   v: [3,    5,    5]    },
+        { n: "IMU + Wheel Encoders",       c: "aux",   v: [0.5,  2,    3]    },
+      ]
+    },
+    humanoid: {
+      label: "HMN-28DOF-1.7",
+      desc: "Bipedal humanoid · 28 DOF · ~70 kg",
+      dof: "DOF: 28 · Mass: 70kg · Reach: 1.72m",
+      defaultBatt: 2.3,
+      components: [
+        { n: "Leg Joint Motors (hip+knee+ankle, ×12)", c: "motor", v: [30,  400,  1200] },
+        { n: "Arm Joint Motors (shoulder+elbow+wrist, ×14)", c: "motor", v: [10, 80, 350] },
+        { n: "DC-DC Converter Losses",      c: "aux",   v: [10,   60,   180]  },
+        { n: "Motor Control Electronics",   c: "aux",   v: [8,    30,   55]   },
+        { n: "Waist / Torso Motors (×3)",   c: "motor", v: [5,    40,   180]  },
+        { n: "Active Cooling",              c: "aux",   v: [5,    30,   75]   },
+        { n: "Hand / Finger Actuators (×10)", c: "motor", v: [2,  15,   60]   },
+        { n: "Stereo Vision Cameras",       c: "aux",   v: [2,    8,    12]   },
+        { n: "Neck / Head Servos (×2)",     c: "motor", v: [1,    5,    12]   },
+        { n: "Networking (WiFi-6E)",        c: "aux",   v: [2,    6,    10]   },
+        { n: "Compact LiDAR / ToF",         c: "aux",   v: [0,    8,    10]   },
+        { n: "Depth Cameras (×3)",          c: "aux",   v: [0,    6,    9]    },
+        { n: "Battery Mgmt System (BMS)",   c: "aux",   v: [5,    7,    8]    },
+        { n: "Force / Torque Sensors",      c: "aux",   v: [1,    3,    5]    },
+        { n: "IMU + Joint Encoders",        c: "aux",   v: [1,    2,    3]    },
+        { n: "Tactile Skin Sensors",        c: "aux",   v: [0.5,  2,    3]    },
+        { n: "Audio (mics + speakers)",     c: "aux",   v: [0.5,  2,    3]    },
+      ]
+    }
+  };
+
+  const MODE_INDEX = { charge: 0, transition: 1, active: 2 };
+  const MODE_LABEL = {
+    charge: "CHARGING / DOCKED IDLE",
+    transition: "TRANSITION / SLOW MOTION",
+    active: "HIGH ACTIVITY"
+  };
+  const MODE_DESC = {
+    charge: "Plugged in, sensors quiescent, motors deenergized",
+    transition: "Reduced speed, planning, gravity-comp on joints",
+    active: "Full-rate motion, lifting/walking under load"
+  };
+
+  // SoC scaling per mode: charge ≈ 12% (deep idle), transition ≈ 50%, active = 100%
+  const SOC_MODE_FRACTION = { charge: 0.12, transition: 0.5, active: 1.0 };
+
+  // ============ STATE ============
+  let state = {
+    robot: "pallet",
+    mode: "active",
+    socMax: 40,    // user-set max SoC power (active mode)
+    batt: 25.0     // kWh
+  };
+
+  // ============ ELEMENTS ============
+  const $ = (s) => document.querySelector(s);
+  const els = {
+    socSlider: $("#socSlider"),
+    socVal: $("#socVal"),
+    battSlider: $("#battSlider"),
+    battVal: $("#battVal"),
+    totalW: $("#totalW"),
+    socShownW: $("#socShownW"),
+    runtime: $("#runtime"),
+    runtimeUnit: $("#runtimeUnit"),
+    sumW: $("#sumW"),
+    sumPct: $("#sumPct"),
+    bdBody: $("#bdBody"),
+    bdMode: $("#bdMode"),
+    summaryMode: $("#summaryMode"),
+    modeChip: $("#modeChip"),
+    figId: $("#figId"),
+    dofReadout: $("#dofReadout"),
+    platformDesc: $("#platformDesc"),
+    modeDesc: $("#modeDesc"),
+    verdict: $("#verdict"),
+    ts: $("#ts"),
+  };
+
+  // ============ TIMESTAMP ============
+  function tickTs() {
+    const d = new Date();
+    const pad = n => String(n).padStart(2,"0");
+    els.ts.textContent = `${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}Z`;
+  }
+  tickTs(); setInterval(tickTs, 1000);
+
+  // ============ EVENTS ============
+  document.querySelectorAll(".toggle-btn[data-robot]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".toggle-btn[data-robot]").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.robot = btn.dataset.robot;
+      document.body.dataset.robot = state.robot;
+      // reset battery to default for this robot
+      state.batt = ROBOTS[state.robot].defaultBatt;
+      els.battSlider.value = state.batt;
+      els.battVal.textContent = state.batt.toFixed(1);
+      updateRangeProgress(els.battSlider);
+      render();
+    });
+  });
+  document.querySelectorAll(".toggle-btn[data-mode]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".toggle-btn[data-mode]").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.mode = btn.dataset.mode;
+      document.body.dataset.mode = state.mode;
+      render();
+    });
+  });
+
+  function updateRangeProgress(el) {
+    const min = +el.min, max = +el.max, val = +el.value;
+    const p = ((val - min) / (max - min)) * 100;
+    el.style.setProperty('--p', p + '%');
+  }
+
+  els.socSlider.addEventListener("input", e => {
+    state.socMax = +e.target.value;
+    els.socVal.textContent = state.socMax;
+    updateRangeProgress(e.target);
+    render();
+  });
+  els.battSlider.addEventListener("input", e => {
+    state.batt = +e.target.value;
+    els.battVal.textContent = state.batt.toFixed(1);
+    updateRangeProgress(e.target);
+    render();
+  });
+
+  updateRangeProgress(els.socSlider);
+  updateRangeProgress(els.battSlider);
+
+  // ============ RENDER ============
+  function render() {
+    const robot = ROBOTS[state.robot];
+    const modeIdx = MODE_INDEX[state.mode];
+
+    // headers
+    els.figId.textContent = "// " + robot.label;
+    els.dofReadout.textContent = robot.dof;
+    els.platformDesc.textContent = robot.desc;
+    els.modeDesc.textContent = MODE_DESC[state.mode];
+    els.modeChip.textContent = "MODE: " + MODE_LABEL[state.mode].split("/")[0].trim();
+    els.summaryMode.textContent = "// " + MODE_LABEL[state.mode];
+    els.bdMode.textContent = "// " + MODE_LABEL[state.mode];
+
+    // SoC effective power
+    const socW = state.socMax * SOC_MODE_FRACTION[state.mode];
+
+    // Build full component list (incl SoC), sorted descending
+    let rows = robot.components.map(c => ({
+      name: c.n,
+      cls: c.c,
+      w: c.v[modeIdx]
+    }));
+    rows.push({ name: "Brain Control (Compute)", cls: "soc", w: socW });
+    rows.sort((a,b) => b.w - a.w);
+
+    const total = rows.reduce((s,r) => s + r.w, 0);
+    const socPct = total > 0 ? (socW / total) * 100 : 0;
+
+    // Stats
+    els.totalW.textContent = total >= 100 ? Math.round(total).toLocaleString() : total.toFixed(1);
+    els.socShownW.textContent = socW >= 10 ? Math.round(socW) : socW.toFixed(1);
+    els.sumW.textContent = (total >= 100 ? Math.round(total).toLocaleString() : total.toFixed(1)) + " W";
+    els.sumPct.textContent = socPct.toFixed(socPct < 1 ? 2 : 1) + "%";
+
+    // Runtime calc
+    if (state.mode === "charge") {
+      els.runtime.textContent = "∞";
+      els.runtimeUnit.textContent = "PLUGGED";
+    } else {
+      const hours = (state.batt * 1000) / total;
+      if (hours >= 100) {
+        els.runtime.textContent = Math.round(hours).toLocaleString();
+        els.runtimeUnit.textContent = "h";
+      } else if (hours >= 2) {
+        els.runtime.textContent = hours.toFixed(1);
+        els.runtimeUnit.textContent = "h";
+      } else {
+        els.runtime.textContent = Math.round(hours * 60);
+        els.runtimeUnit.textContent = "min";
+      }
+    }
+
+    // Verdict text
+    const motorW = rows.filter(r => r.cls === "motor").reduce((s,r) => s + r.w, 0);
+    const motorMultiple = socW > 0 ? (motorW / socW) : 0;
+    let verdictHTML;
+    if (state.mode === "charge") {
+      verdictHTML = `When parked & charging, Brain Control at <strong>${state.socMax}W</strong> still dominates because motors are off. <strong>This is the only mode where compute power matters.</strong> Once the robot wakes up, the ratio inverts.`;
+    } else {
+      verdictHTML = `Motors & actuators alone consume <strong>${Math.round(motorW).toLocaleString()}W</strong> &mdash; <span class="pct">${motorMultiple.toFixed(motorMultiple < 10 ? 1 : 0)}×</span> Brain Control's <strong>${Math.round(socW)}W</strong>. Brain Control is <span class="pct">${socPct.toFixed(socPct < 1 ? 2 : 1)}%</span> of total draw. Cutting Brain Control in half would save the robot ${(socW/2).toFixed(1)}W &mdash; about ${((socW/2)/total*100).toFixed(2)}% of its consumption.`;
+    }
+    els.verdict.innerHTML = verdictHTML;
+
+    // Breakdown rows
+    const maxW = rows[0].w || 1;
+    els.bdBody.innerHTML = rows.map(r => {
+      const pct = total > 0 ? (r.w / total) * 100 : 0;
+      const barW = (r.w / maxW) * 100;
+      const rowCls = r.cls === "soc" ? "soc-row" : (r.cls === "motor" ? "motor" : "aux");
+      const fillCls = r.cls === "soc" ? "soc" : (r.cls === "motor" ? "" : "aux");
+      const wDisplay = r.w >= 100 ? Math.round(r.w).toLocaleString() : r.w.toFixed(1);
+      return `<tr class="${rowCls}">
+        <td>${r.name}</td>
+        <td style="color:var(--text-dim); font-size:10px; letter-spacing:1px;">${r.cls.toUpperCase()}</td>
+        <td class="bar-cell"><div class="bar-track"><div class="bar-fill ${fillCls}" style="width:${barW}%"></div></div></td>
+        <td class="num">${wDisplay} W</td>
+        <td class="num">${pct.toFixed(pct < 1 ? 2 : 1)}%</td>
+      </tr>`;
+    }).join("");
+  }
+
+  render();
+</script>
+</body>
+</html>
